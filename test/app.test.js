@@ -341,3 +341,15 @@ test('behind Render proxy, anonymous quota keys on CF-Connecting-IP, not the rot
     assert.strictEqual((await g('203.0.113.78', '10.0.0.3')).status, 200);
   } finally { s2.close(); }
 });
+
+test('llms.txt: served as text, names ReviewLoom AI, links only to real pages', async () => {
+  const r = await req('/llms.txt');
+  assert.equal(r.status, 200);
+  assert.match(r.headers.get('content-type') || '', /text\/plain/);
+  const body = await r.text();
+  assert.match(body, /^# ReviewLoom AI\n/);
+  const fs = require('fs'), path = require('path');
+  const links = [...body.matchAll(/\]\(https:\/\/reviewloomai\.com\/([^)#]*)/g)].map(m => m[1]).filter(Boolean);
+  assert.ok(links.length > 20);
+  for (const l of links) assert.ok(fs.existsSync(path.join(__dirname, '..', 'public', l)), 'missing page ' + l);
+});

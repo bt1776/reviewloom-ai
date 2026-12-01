@@ -17,6 +17,17 @@
   var engaged = false;
   function onEngage() { if (engaged) return; engaged = true; track('engaged'); ['scroll', 'pointerdown', 'keydown', 'touchstart'].forEach(function (t) { window.removeEventListener(t, onEngage, true); }); }
   ['scroll', 'pointerdown', 'keydown', 'touchstart'].forEach(function (t) { window.addEventListener(t, onEngage, { capture: true, passive: true }); });
+  // generator_view: a generator (homepage form or inline guide generator) was at least half on screen, so we can tell
+  // "readers never reach it" apart from "readers see it and skip it". Set up after deferred scripts (mini-gen.js) have run.
+  function watchGenerator() {
+    var el = document.querySelector('#mini-generator, #genForm');
+    if (!el || !('IntersectionObserver' in window)) return;
+    var io = new IntersectionObserver(function (es) {
+      if (es.some(function (x) { return x.isIntersecting; })) { io.disconnect(); track('generator_view'); }
+    }, { threshold: 0.5 });
+    io.observe(el);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watchGenerator); else setTimeout(watchGenerator, 0);
   // generator_start: visitor began typing a review into a generator (homepage or inline guide generator).
   var started = false;
   document.addEventListener('input', function (e) {

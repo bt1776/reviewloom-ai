@@ -256,7 +256,8 @@ test('homepage trust signals under the generator', async () => {
   const html = await (await req('/')).text();
   assert.match(html, /class="trust"/);
   assert.match(html, /2 free replies, no signup/);
-  assert.match(html, /Made in Surprise, Arizona/);
+  assert.match(html, /Made in the USA/);
+  assert.doesNotMatch(html, /Made in Surprise/);
 });
 
 test('generator is simplified: review + tone visible, other fields under More options', async () => {

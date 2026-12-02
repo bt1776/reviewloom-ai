@@ -16,7 +16,24 @@
     '<p class="err mg-err"></p><div class="mg-results"></div></form>';
   var q = function (s) { return box.querySelector(s); };
   q('.mg-btn').textContent = label;
-  host.parentNode.replaceChild(box, host);
+  // Readers engage with guides but almost none scroll to a bottom-of-page generator (funnel: 0 generator_view on guides),
+  // so mount it early: right after the first list under the first h2 ("The short version"), else after the intro paragraph.
+  var art = cta.closest('article') || document.querySelector('article.prose');
+  var firstH2 = art && art.querySelector(':scope > h2');
+  var anchor = null, movedEarly = false;
+  if (firstH2) { var n = firstH2.nextElementSibling; if (n && (n.tagName === 'UL' || n.tagName === 'OL')) anchor = n; }
+  if (!anchor && art) anchor = art.querySelector(':scope > p:not(.small)');
+  if (anchor && anchor.compareDocumentPosition(host) & Node.DOCUMENT_POSITION_FOLLOWING) {
+    anchor.parentNode.insertBefore(box, anchor.nextSibling); movedEarly = true;
+    // The original bottom CTA now jumps back up to the generator instead of leaving the page.
+    cta.setAttribute('href', '#mini-generator');
+    cta.addEventListener('click', function (e) {
+      e.preventDefault(); if (window.rlTrack) window.rlTrack('generator_jump');
+      box.scrollIntoView({ behavior: 'smooth', block: 'start' }); setTimeout(function () { q('.mg-review').focus({ preventScroll: true }); }, 400);
+    });
+  } else {
+    host.parentNode.replaceChild(box, host);
+  }
   // Sample review matched to the guide, so curious readers can see output without having a review handy.
   var path = location.pathname, sample = { text: 'Friendly staff and quick service. They explained everything clearly and the price was fair. Will be back!', rating: '5' };
   if (/price|expensive/.test(path)) sample = { text: 'Way overpriced. Paid almost double what I expected and nobody told me about the extra fees until the end.', rating: '2' };
@@ -30,7 +47,7 @@
   });
   // Guide CTAs sit near the bottom; give readers who already have a review an early jump link.
   var intro = document.querySelector('article.prose > p:not(.small)');
-  if (intro && intro.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING) {
+  if (!movedEarly && intro && intro.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING) {
     var jp = document.createElement('p'); jp.className = 'mg-jump';
     var ja = document.createElement('a'); ja.href = '#mini-generator'; ja.textContent = 'Have a review to answer right now? Paste it into the free reply writer \u2193';
     ja.addEventListener('click', function (e) {

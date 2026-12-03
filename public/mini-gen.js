@@ -12,7 +12,7 @@
     '<div class="mg-row"><label>Stars<select class="mg-rating"><option value="">Any</option><option>5</option><option>4</option><option>3</option><option>2</option><option>1</option></select></label>' +
     '<label>Tone<select class="mg-tone"><option value="warm">Warm</option><option value="professional">Professional</option><option value="upbeat">Upbeat</option><option value="apologetic">Apologetic</option></select></label>' +
     '<label>Business name (optional)<input class="mg-biz" maxlength="80"></label></div>' +
-    '<button class="btn mg-btn" type="submit"></button> <span class="small mg-note">2 free replies, no sign-in. <button type="button" class="linkish mg-sample">Try a sample review</button> · <a href="/#generator">More options</a></span>' +
+    '<button class="btn mg-btn" type="submit"></button> <button type="button" class="btn ghost mg-sample">No review handy? See a sample reply</button> <span class="small mg-note">Free, no sign-in. <a href="/#generator">More options</a></span>' +
     '<p class="err mg-err"></p><div class="mg-results"></div></form>';
   var q = function (s) { return box.querySelector(s); };
   q('.mg-btn').textContent = label;
@@ -43,7 +43,10 @@
   else if (/no-text/.test(path)) sample = { text: '(5 stars, no written review)', rating: '5' };
   q('.mg-sample').addEventListener('click', function () {
     var ta = q('.mg-review'); ta.value = sample.text; q('.mg-rating').value = sample.rating;
-    ta.dispatchEvent(new Event('input', { bubbles: true })); q('.mg-btn').focus();
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+    // One click to see real output: 6 of 10 guide readers saw the generator yesterday but none typed a review,
+    // so the sample now fills AND submits instead of leaving a second step.
+    var f = q('.mg-form'); if (f.requestSubmit) f.requestSubmit(); else q('.mg-btn').click();
   });
   // Guide CTAs sit near the bottom; give readers who already have a review an early jump link.
   var intro = document.querySelector('article.prose > p:not(.small)');

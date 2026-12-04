@@ -355,3 +355,16 @@ test('llms.txt: served as text, names ReviewLoom AI, links only to real pages', 
   assert.ok(links.length > 20);
   for (const l of links) assert.ok(fs.existsSync(path.join(__dirname, '..', 'public', l)), 'missing page ' + l);
 });
+
+test('generate: guide sample reviews are free and do not use quota; other text with sample:true does', async () => {
+  const { cookie } = await signIn('sampler@example.com');
+  const text = [...require('../lib/samples')][0];
+  for (let i = 0; i < 3; i++) {
+    const r = await req('/api/generate', { method: 'POST', cookie, body: { sample: true, review: text, rating: 5, tone: 'warm' } });
+    assert.strictEqual(r.status, 200);
+    const j = await r.json();
+    assert.strictEqual(j.sample, true); assert.ok(j.replies.length >= 1); assert.strictEqual(j.usage.used, 0);
+  }
+  const own = await (await req('/api/generate', { method: 'POST', cookie, body: { sample: true, review: 'My own review text here', tone: 'warm' } })).json();
+  assert.strictEqual(own.sample, undefined); assert.strictEqual(own.usage.used, 1);
+});

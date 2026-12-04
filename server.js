@@ -9,6 +9,7 @@ const mail = require('./lib/mail');
 
 const PROD = !!(process.env.RENDER || process.env.NODE_ENV === 'production');
 const ANON_LIMIT = Number(process.env.ANON_DAILY_LIMIT) || 2;
+const SAMPLE_REVIEWS = require('./lib/samples');
 const FREE_LIMIT = Number(process.env.FREE_DAILY_LIMIT) || 5;
 const PAYMENT_LINK = process.env.STRIPE_PAYMENT_LINK || 'https://buy.stripe.com/fZu8wOa3qbcx3lz2Le7Zu02';
 const SITE = 'https://reviewloomai.com';
@@ -272,11 +273,27 @@ function createApp({ store, stripe } = {}) {
   }));
 
   // ---- generate ----
+  const sampleCache = new Map();
   app.post('/api/generate', wrapA(async (req, res) => {
     const b = req.body || {};
     const review = String(b.review || '').trim().slice(0, 3000);
     if (review.length < 3) return res.status(400).json({ error: 'Please paste a review.' });
     const user = req.user, limit = limitFor(user);
+    // Guide-page sample reviews are free (fixed texts only, cached) so trying the sample doesn't burn a free reply.
+    if (b.sample === true && SAMPLE_REVIEWS.has(review)) {
+      const tone = TONES.includes(b.tone) ? b.tone : 'warm', rating = [1, 2, 3, 4, 5].includes(Number(b.rating)) ? Number(b.rating) : null;
+      const key = review + '|' + rating + '|' + tone;
+      let out = sampleCache.get(key);
+      if (!out) {
+        const o = { review, rating, businessName: '', businessType: '', tone, length: 'medium', city: '', service: '' };
+        try { const r = await llmReplies(o); if (r && r.length) { out = { source: 'llm', replies: r }; sampleCache.set(key, out); } }
+        catch (e) { console.error('LLM failed for sample, falling back:', e.message); }
+        if (!out) out = { source: 'template', ...generateTemplates(o) };
+      }
+      const used = await store.getUsage(subjectFor(req, user), today());
+      const usage = { used, limit: Number.isFinite(limit) ? limit : null, remaining: Number.isFinite(limit) ? Math.max(0, limit - used) : null };
+      return res.json({ ...out, usage, sample: true });
+    }
     const n = await store.incrUsage(subjectFor(req, user), today(), limit);
     const usage = n === null ? { used: limit, limit, remaining: 0 } : { used: n, limit: Number.isFinite(limit) ? limit : null, remaining: Number.isFinite(limit) ? Math.max(0, limit - n) : null };
     if (Number.isFinite(limit)) { res.set('X-RateLimit-Limit', String(limit)); res.set('X-RateLimit-Remaining', String(usage.remaining)); }

@@ -430,7 +430,7 @@ function createApp({ store, stripe } = {}) {
     if (!allow('ev:' + clientIp(req), 300, 36e5)) return res.status(429).json({ error: 'Too many events.' });
     let page = String(b.page || '').split(/[?#]/)[0];
     if (!page.startsWith('/')) page = '/';
-    await store.addEvent({ name: b.name, page: tag(page, 200), src: tag(b.src, 60), utm_source: tag(b.utm_source), utm_medium: tag(b.utm_medium), utm_campaign: tag(b.utm_campaign) });
+    await store.addEvent({ name: b.name, page: tag(page, 200), src: tag(b.src, 60), utm_source: tag(b.utm_source), utm_medium: tag(b.utm_medium), utm_campaign: tag(b.utm_campaign), sid: /^[a-z0-9]{8,32}$/i.test(String(b.sid || '')) ? String(b.sid) : null });
     res.status(204).end();
   }));
   app.get('/admin/funnel', adminAuth, wrapA(async (req, res) => {
@@ -444,7 +444,14 @@ function createApp({ store, stripe } = {}) {
       for (const r of await store.funnelPages(d)) { const k = r.page || '(none)'; (byPage[k] = byPage[k] || {})[r.name] = r.count; }
       const sum = o => Object.values(o).reduce((a, b) => a + b, 0);
       const topPages = Object.fromEntries(Object.entries(byPage).sort((a, b) => sum(b[1]) - sum(a[1])).slice(0, 25));
-      out.windows[d + 'd'] = { totals, by_src: bySrc, by_page: topPages };
+      // sessions: group events by track.js's random per-tab sid so one JS-running crawler that walks every guide
+      // (10+ page views in one session) doesn't read as dozens of visitors. Events sent before sid existed are excluded.
+      const sess = {};
+      for (const r of await store.funnelSessions(d)) (sess[r.sid] = sess[r.sid] || {})[r.name] = r.count;
+      const all = Object.values(sess), crawl = all.filter(s => (s.landing_view || 0) >= 10), human = all.filter(s => (s.landing_view || 0) < 10);
+      const humanTotals = Object.fromEntries(EVENTS.map(e => [e, human.reduce((a, s) => a + (s[e] || 0), 0)]));
+      const sessions = { total: all.length, crawler_like: crawl.length, crawler_like_page_views: crawl.reduce((a, s) => a + (s.landing_view || 0), 0), human_like: human.length, human_like_totals: humanTotals };
+      out.windows[d + 'd'] = { totals, by_src: bySrc, by_page: topPages, sessions };
     }
     res.json(out);
   }));

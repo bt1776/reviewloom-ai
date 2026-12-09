@@ -4,8 +4,11 @@
   try { tags = JSON.parse(sessionStorage.getItem(KEY) || '{}') || {}; } catch (e) {}
   ['src', 'utm_source', 'utm_medium', 'utm_campaign'].forEach(function (k) { var v = qs.get(k); if (v) tags[k] = v.slice(0, 80); });
   try { sessionStorage.setItem(KEY, JSON.stringify(tags)); } catch (e) {}
+  // sid: random per-tab id (sessionStorage only, gone when the tab closes) so the funnel can count sessions and spot crawlers.
+  var sid = '';
+  try { sid = sessionStorage.getItem('rl_sid') || ''; if (!sid) { sid = Math.random().toString(36).slice(2, 12) + Date.now().toString(36); sessionStorage.setItem('rl_sid', sid); } } catch (e) {}
   function track(name) {
-    var body = JSON.stringify(Object.assign({ name: name, page: location.pathname }, tags));
+    var body = JSON.stringify(Object.assign({ name: name, page: location.pathname, sid: sid || undefined }, tags));
     try {
       if (navigator.sendBeacon && navigator.sendBeacon('/api/event', new Blob([body], { type: 'application/json' }))) return;
     } catch (e) {}

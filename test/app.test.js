@@ -315,6 +315,16 @@ test('events: POST /api/event stores allowed events; /admin/funnel counts by eve
   assert.strictEqual(j.windows['1d'].by_page['/google-review-replies-for-auto-shops.html'].landing_view, 2);
   assert.strictEqual(j.windows['1d'].by_page['/google-review-replies-for-auto-shops.html'].generator_use, 1);
   assert.strictEqual(j.windows['7d'].by_page['/account'].signup_start, 1);
+  // sessions: one sid walking 12 pages is crawler-like; a 2-page sid with a generator_use is human-like.
+  for (let i = 0; i < 12; i++) await req('/api/event', { method: 'POST', body: { name: 'landing_view', page: '/p' + i + '.html', sid: 'crawler0001' } });
+  for (const name of ['landing_view', 'landing_view', 'generator_use']) await req('/api/event', { method: 'POST', body: { name, page: '/', sid: 'human00001' } });
+  await req('/api/event', { method: 'POST', body: { name: 'landing_view', page: '/', sid: 'bad sid!' } });
+  const s1 = (await (await req('/admin/funnel', { headers: { Authorization: 'Bearer admin-test-token' } })).json()).windows['1d'].sessions;
+  assert.strictEqual(s1.total, 2);
+  assert.strictEqual(s1.crawler_like, 1);
+  assert.strictEqual(s1.crawler_like_page_views, 12);
+  assert.strictEqual(s1.human_like_totals.landing_view, 2);
+  assert.strictEqual(s1.human_like_totals.generator_use, 1);
   const raw = JSON.stringify(await store.funnel(1));
   assert.doesNotMatch(raw, /127\.0\.0\.1|node/);
 });

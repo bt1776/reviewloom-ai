@@ -446,11 +446,24 @@ function createApp({ store, stripe } = {}) {
       const topPages = Object.fromEntries(Object.entries(byPage).sort((a, b) => sum(b[1]) - sum(a[1])).slice(0, 25));
       // sessions: group events by track.js's random per-tab sid so one JS-running crawler that walks every guide
       // (10+ page views in one session) doesn't read as dozens of visitors. Events sent before sid existed are excluded.
-      const sess = {};
-      for (const r of await store.funnelSessions(d)) (sess[r.sid] = sess[r.sid] || {})[r.name] = r.count;
-      const all = Object.values(sess), crawl = all.filter(s => (s.landing_view || 0) >= 10), human = all.filter(s => (s.landing_view || 0) < 10);
+      const sess = {}, meta = {};
+      for (const r of await store.funnelSessions(d)) {
+        (sess[r.sid] = sess[r.sid] || {})[r.name] = r.count;
+        const m = meta[r.sid] = meta[r.sid] || { hour: Number(r.hour), page: r.page };
+        if (r.name === 'landing_view' && r.page) m.page = r.page;
+        if (Number(r.hour) < m.hour) m.hour = Number(r.hour);
+      }
+      // burst_like: a crawler that opens every guide in a fresh tab gets a new sid per page, so it reads as many
+      // one-page "human" sessions. Flag hours where 6+ one-page sessions hit 6+ different non-homepage pages.
+      const byHour = {};
+      for (const [sid, s] of Object.entries(sess)) if ((s.landing_view || 0) === 1 && meta[sid].page && meta[sid].page !== '/') (byHour[meta[sid].hour] = byHour[meta[sid].hour] || []).push(sid);
+      const burstSids = new Set(), burstHours = [];
+      for (const [h, sids] of Object.entries(byHour)) if (sids.length >= 6 && new Set(sids.map(x => meta[x].page)).size >= 6) { burstHours.push(new Date(Number(h) * 1000).toISOString().slice(0, 13) + ':00Z'); sids.forEach(x => burstSids.add(x)); }
+      const ents = Object.entries(sess), crawl = ents.filter(([, s]) => (s.landing_view || 0) >= 10).map(e => e[1]);
+      const burst = ents.filter(([sid, s]) => (s.landing_view || 0) < 10 && burstSids.has(sid)).map(e => e[1]);
+      const human = ents.filter(([sid, s]) => (s.landing_view || 0) < 10 && !burstSids.has(sid)).map(e => e[1]);
       const humanTotals = Object.fromEntries(EVENTS.map(e => [e, human.reduce((a, s) => a + (s[e] || 0), 0)]));
-      const sessions = { total: all.length, crawler_like: crawl.length, crawler_like_page_views: crawl.reduce((a, s) => a + (s.landing_view || 0), 0), human_like: human.length, human_like_totals: humanTotals };
+      const sessions = { total: ents.length, crawler_like: crawl.length, crawler_like_page_views: crawl.reduce((a, s) => a + (s.landing_view || 0), 0), burst_like: burst.length, burst_hours: burstHours.sort(), human_like: human.length, human_like_totals: humanTotals };
       out.windows[d + 'd'] = { totals, by_src: bySrc, by_page: topPages, sessions };
     }
     res.json(out);

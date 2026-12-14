@@ -325,6 +325,14 @@ test('events: POST /api/event stores allowed events; /admin/funnel counts by eve
   assert.strictEqual(s1.crawler_like_page_views, 12);
   assert.strictEqual(s1.human_like_totals.landing_view, 2);
   assert.strictEqual(s1.human_like_totals.generator_use, 1);
+  assert.strictEqual(s1.burst_like, 0);
+  // burst: 7 fresh one-page sids on 7 different guides in the same hour read as one crawler, not 7 humans.
+  for (let i = 0; i < 7; i++) for (const name of ['landing_view', 'engaged']) await req('/api/event', { method: 'POST', body: { name, page: '/g' + i + '.html', sid: 'burst0000' + i } });
+  const s2 = (await (await req('/admin/funnel', { headers: { Authorization: 'Bearer admin-test-token' } })).json()).windows['1d'].sessions;
+  assert.strictEqual(s2.burst_like, 7);
+  assert.strictEqual(s2.burst_hours.length, 1);
+  assert.strictEqual(s2.human_like, 1);
+  assert.strictEqual(s2.human_like_totals.landing_view, 2);
   const raw = JSON.stringify(await store.funnel(1));
   assert.doesNotMatch(raw, /127\.0\.0\.1|node/);
 });

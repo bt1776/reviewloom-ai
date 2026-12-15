@@ -424,13 +424,15 @@ function createApp({ store, stripe } = {}) {
   // ---- first-party event tracking (no IPs or user agents stored) ----
   const EVENTS = ['landing_view', 'engaged', 'generator_view', 'generator_jump', 'generator_start', 'generator_use', 'generator_limit', 'generator_error', 'signup_start', 'pro_click', 'newsletter_optin'];
   const tag = (v, n = 80) => { const t = String(v == null ? '' : v).replace(/[^\w.\-\/ +]/g, '').trim().slice(0, n); return t || null; };
+  // Some mail clients mangle quoted-printable links, so ?src=outreach-x arrives as ?src=3Doutreach-x; fold those back.
+  const srcTag = v => tag(String(v == null ? '' : v).replace(/^(?:=|3D)+(?=outreach-)/i, ''), 60);
   app.post('/api/event', wrapA(async (req, res) => {
     const b = req.body || {};
     if (!EVENTS.includes(b.name)) return res.status(400).json({ error: 'Unknown event.' });
     if (!allow('ev:' + clientIp(req), 300, 36e5)) return res.status(429).json({ error: 'Too many events.' });
     let page = String(b.page || '').split(/[?#]/)[0];
     if (!page.startsWith('/')) page = '/';
-    await store.addEvent({ name: b.name, page: tag(page, 200), src: tag(b.src, 60), utm_source: tag(b.utm_source), utm_medium: tag(b.utm_medium), utm_campaign: tag(b.utm_campaign), sid: /^[a-z0-9]{8,32}$/i.test(String(b.sid || '')) ? String(b.sid) : null });
+    await store.addEvent({ name: b.name, page: tag(page, 200), src: srcTag(b.src), utm_source: tag(b.utm_source), utm_medium: tag(b.utm_medium), utm_campaign: tag(b.utm_campaign), sid: /^[a-z0-9]{8,32}$/i.test(String(b.sid || '')) ? String(b.sid) : null });
     res.status(204).end();
   }));
   app.get('/admin/funnel', adminAuth, wrapA(async (req, res) => {
@@ -438,7 +440,7 @@ function createApp({ store, stripe } = {}) {
     const out = { generated_at: new Date().toISOString(), events: EVENTS, windows: {} };
     for (const d of [1, 7, 30]) {
       const rows = await store.funnel(d), totals = Object.fromEntries(EVENTS.map(e => [e, 0])), bySrc = {};
-      for (const r of rows) { totals[r.name] = (totals[r.name] || 0) + r.count; const k = r.src || '(none)'; (bySrc[k] = bySrc[k] || {})[r.name] = r.count; }
+      for (const r of rows) { totals[r.name] = (totals[r.name] || 0) + r.count; const k = srcTag(r.src) || '(none)'; (bySrc[k] = bySrc[k] || {})[r.name] = ((bySrc[k] || {})[r.name] || 0) + r.count; }
       // by_page: which pages visitors land on and where they convert (top 25 pages by total events).
       const byPage = {};
       for (const r of await store.funnelPages(d)) { const k = r.page || '(none)'; (byPage[k] = byPage[k] || {})[r.name] = r.count; }
